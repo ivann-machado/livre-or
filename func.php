@@ -1,7 +1,7 @@
 <?php
 function getDB(): array {
 	try {
-		return [true, mysqli_connect('localhost', 'root', '', 'livre-or')];
+		return [true, mysqli_connect('localhost', 'root', '', 'livreor')];
 	}
 	catch (Exception $e) {
 		return [false, $e->getMessage()];
@@ -35,25 +35,25 @@ function createUser(array $db, array $user) {
 		$date = $_SERVER['REQUEST_TIME'];
 		$userPwd = password($user['password'], $date);
 		mysqli_query($db[1], 'INSERT INTO `utilisateurs` (`login`, `prenom`, `nom`, `password`) VALUES ("'.htmlspecialchars($user['login']).'", "'.htmlspecialchars($user['prenom']).'", "'.htmlspecialchars($user['nom']).'", "'.$userPwd.'")');
-			mysqli_query($db[1], 'INSERT INTO `date_inscription` (`date`, `id_utilisateur`) VALUES (FROM_UNIXTIME("'.$date.'"), "'.mysqli_insert_id($db[1]).'")');
-				return true;
-			}
+		mysqli_query($db[1], 'INSERT INTO `date_inscription` (`date`, `id_utilisateur`) VALUES (FROM_UNIXTIME("'.$date.'"), "'.mysqli_insert_id($db[1]).'")');
+		return true;
+	}
 
-		}
+}
 
-		function connectUser(array $db, array $user) {
+function connectUser(array $db, array $user) {
 	$errors = [0, 0]; // login, pw
 	switch (true) {
 		case !array_filter($user):
-		throw new Exception(errorHandler('55'));
-		break;
+			throw new Exception(errorHandler('55'));
+			break;
 		case !$db[0]:
-		throw new Exception(errorHandler('66'));
-		break;
+			throw new Exception(errorHandler('66'));
+			break;
 		case empty($user['login']):
-		$errors[0] = 1;
+			$errors[0] = 1;
 		case empty($user['password']):
-		$errors[1] = 1;
+			$errors[1] = 1;
 	}
 	if (array_sum($errors) > 0) {
 		throw new Exception(errorHandler(implode($errors)));
@@ -81,19 +81,26 @@ function updateUser(array $db, array $user, array $userUpdate): array {
 	// $errors = [0, 0]; // login, pw
 	switch (true) {
 		case !array_filter($userUpdate):
-			throw new Exception(errorHandler('55'));
-			break;
+		throw new Exception(errorHandler('55'));
+		break;
 		case !$db[0]:
-			throw new Exception(errorHandler('66'));
-			break;
+		throw new Exception(errorHandler('66'));
+		break;
 		case $userUpdate['password'] !== $userUpdate['pwc']:
-			throw new Exception(errorHandler('04'));
-			break;
+		throw new Exception(errorHandler('04'));
+		break;
 	}
 	$query = [];
 	foreach ($userUpdate as $key => $value) {
 		if (in_array($key, ['prenom', 'nom']) && !empty($value) && $user[$key] !== $value) {
 			$query[] = '`'.$key.'` = "'.htmlspecialchars($value).'"';
+		}
+		if ($key === 'login' && !empty($value) && $user['login'] !== $value) {
+			$result = mysqli_query($db[1], 'SELECT `login` FROM `utilisateurs` WHERE `login` = "'.htmlspecialchars($value).'"');
+			if (mysqli_num_rows($result) > 0) {
+				throw new Exception(errorHandler('20'));
+			}
+			$query[] = '`login` = "'.htmlspecialchars($value).'"';
 		}
 		if ($key === 'password' && !empty($value) && $user['password'] !== $value) {
 			$query[] = '`password` = "'.password($value, $user['date']).'"';
@@ -124,6 +131,32 @@ function isAdmin(object $db, $id): bool {
 	$result = mysqli_query($db, 'SELECT `id_utilisateur` FROM `admins` WHERE `id_utilisateur` = '.intval($id));
 	return mysqli_num_rows($result) === 1;
 }
+
+function listComments(array $db, int $offset = 0): array {
+	if (!$db[0]) {
+		throw new Exception(errorHandler('66'));
+	}
+	$result = mysqli_query($db[1], 'SELECT `id`, `id_utilisateur`, `commentaire`, UNIX_TIMESTAMP(`date`) AS "date" FROM `commentaires` LEFT JOIN `utilisateurs` ON `utilisateurs`.`id` = `commentaires`.`id_utilisateur` ORDER BY `id` DESC LIMIT 20 OFFSET '.$offset*20);
+	$comments = [];
+	while ($row = mysqli_fetch_assoc($result)) {
+		$comments[] = $row;
+	}
+	return $comments;
+}
+
+function postComment(array $db, array $comment): bool {
+	if (!$db[0]) {
+		throw new Exception(errorHandler('66'));
+	}
+	if (empty($comment['commentaire'])) {
+		throw new Exception(errorHandler('55'));
+	}
+	mysqli_query($db[1], 'INSERT INTO `commentaires` (`id_utilisateur`, `commentaire`, `date`) VALUES ('.intval($_SESSION['user']['id']).', "'.htmlspecialchars($comment['commentaire']).'", "'.NOW().'")');
+	return true;
+}
+
+
+
 
 
 function errorHandler(mixed $errorCode): string {
