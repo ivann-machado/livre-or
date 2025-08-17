@@ -136,7 +136,10 @@ function listComments(array $db, int $offset = 0): array {
 	if (!$db[0]) {
 		throw new Exception(errorHandler('66'));
 	}
-	$result = mysqli_query($db[1], 'SELECT `id`, `id_utilisateur`, `commentaire`, UNIX_TIMESTAMP(`date`) AS "date" FROM `commentaires` LEFT JOIN `utilisateurs` ON `utilisateurs`.`id` = `commentaires`.`id_utilisateur` ORDER BY `id` DESC LIMIT 20 OFFSET '.$offset*20);
+	if ($offset > 0) {
+		$offset--;
+	}
+	$result = mysqli_query($db[1], 'SELECT `utilisateurs`.`login` AS `login`, `commentaire`, `date` FROM `commentaires` LEFT JOIN `utilisateurs` ON `utilisateurs`.`id` = `commentaires`.`id_utilisateur` ORDER BY `date` DESC LIMIT 20 OFFSET '.$offset*20);
 	$comments = [];
 	while ($row = mysqli_fetch_assoc($result)) {
 		$comments[] = $row;
@@ -149,12 +152,20 @@ function postComment(array $db, array $comment): bool {
 		throw new Exception(errorHandler('66'));
 	}
 	if (empty($comment['commentaire'])) {
-		throw new Exception(errorHandler('55'));
+		throw new Exception(errorHandler('88'));
 	}
-	mysqli_query($db[1], 'INSERT INTO `commentaires` (`id_utilisateur`, `commentaire`, `date`) VALUES ('.intval($_SESSION['user']['id']).', "'.htmlspecialchars($comment['commentaire']).'", "'.NOW().'")');
+	mysqli_query($db[1], 'INSERT INTO `commentaires` (`id_utilisateur`, `commentaire`, `date`) VALUES ('.intval($_SESSION['user']['id']).', "'.htmlspecialchars($comment['commentaire']).'", NOW())');
 	return true;
 }
 
+function commentsPages(array $db): int {
+	if (!$db[0]) {
+		throw new Exception(errorHandler('66'));
+	}
+	$result = mysqli_query($db[1], 'SELECT COUNT(*) AS "count" FROM `commentaires`');
+	$count = mysqli_fetch_assoc($result)['count'];
+	return ceil($count / 20);
+}
 
 
 
@@ -172,7 +183,8 @@ function errorHandler(mixed $errorCode): string {
 		'30' => 'La combinaison identifiant/mot de passe est incorrecte', //login
 		'55' => 'Veuillez remplir tous les champs',
 		'66' => 'Erreur de connexion à la base de données',
-		'77' => 'Aucun changement'
+		'77' => 'Aucun changement',
+		'88' => 'Le commentaire est vide',
 	];
 	return $errors[$errorCode] ?? $errors['55'];
 }
